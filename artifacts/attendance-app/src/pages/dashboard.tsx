@@ -254,7 +254,7 @@ export default function Dashboard() {
             <Card className="shadow-sm bg-primary/5 border-primary/20">
               <CardHeader className="pb-2">
                 <CardDescription className="text-primary/80">Est. Salary</CardDescription>
-                <CardTitle className="text-3xl text-primary font-mono">${checkinData?.summary.estimatedSalary || 0}</CardTitle>
+                <CardTitle className="text-3xl text-primary font-mono">₹{(checkinData?.summary.estimatedSalary || 0).toLocaleString('en-IN')}</CardTitle>
               </CardHeader>
             </Card>
           </div>

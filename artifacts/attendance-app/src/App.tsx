@@ -46,6 +46,9 @@ function AppRoutes() {
       <Route path="/admin">
         {!user ? <Redirect to="/login" /> : user.role !== "admin" ? <Redirect to="/" /> : <Admin />}
       </Route>
+      <Route path="/admin/:tab">
+        {!user ? <Redirect to="/login" /> : user.role !== "admin" ? <Redirect to="/" /> : <Admin />}
+      </Route>
       <Route component={NotFound} />
     </Switch>
   );
