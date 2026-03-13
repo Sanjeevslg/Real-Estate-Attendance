@@ -21,7 +21,8 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 ```text
 artifacts-monorepo/
 ├── artifacts/              # Deployable applications
-│   └── api-server/         # Express API server
+│   ├── api-server/         # Express API server
+│   └── attendance-app/     # React + Vite frontend (attendance tracking)
 ├── lib/                    # Shared libraries
 │   ├── api-spec/           # OpenAPI spec + Orval codegen config
 │   ├── api-client-react/   # Generated React Query hooks
@@ -34,6 +35,43 @@ artifacts-monorepo/
 ├── tsconfig.json           # Root TS project references
 └── package.json            # Root package with hoisted devDeps
 ```
+
+## Application: AttendTrack (Real Estate Team Attendance)
+
+### Features
+- **Authentication**: Email/password login with server-side sessions (express-session)
+- **Roles**: Admin (office manager) and Employee (agent/staff)
+- **Smart Check-in**: GPS-based check-in via browser Geolocation API
+- **Geofence**: 50m radius around office at [26.727142192199516, 88.4315087027602]
+  - Within 50m: tagged as "Office"
+  - Outside 50m: tagged as "Field/Outside" with required reason note
+- **Anti-tamper**: Server-side timestamp (not client clock)
+- **Employee Dashboard**: Monthly check-ins, summary, estimated salary
+- **Admin Panel**: All attendance table, CSV export, employee management, settings
+
+### Database Schema
+- `users` table: id, name, email, password_hash, role (admin/employee), daily_rate, created_at
+- `checkins` table: id, user_id, checkin_time, latitude, longitude, location_type (office/field), reason
+- `settings` table: default_daily_rate, office_latitude, office_longitude, geofence_radius_meters
+
+### API Routes
+- `POST /api/auth/register` - Register new user
+- `POST /api/auth/login` - Login with email/password
+- `POST /api/auth/logout` - Logout
+- `GET /api/auth/me` - Get current user
+- `POST /api/checkins` - Create check-in (geofence check + server timestamp)
+- `GET /api/checkins` - Get current user's check-ins (filtered by month/year)
+- `GET /api/admin/checkins` - Get all check-ins (admin only)
+- `GET /api/admin/users` - Get all users (admin only)
+- `PATCH /api/admin/users/:id` - Update user (admin only)
+- `GET /api/settings` - Get app settings
+- `PATCH /api/settings` - Update settings (admin only)
+
+### Frontend Pages
+- `/login` - Email/password login
+- `/register` - New user registration
+- `/` - Employee dashboard (check-in button, monthly attendance list, salary summary)
+- `/admin` - Admin panel (tabs: All Attendance, Employees, Settings)
 
 ## TypeScript & Composite Projects
 
@@ -55,42 +93,36 @@ Every package extends `tsconfig.base.json` which sets `composite: true`. The roo
 Express 5 API server. Routes live in `src/routes/` and use `@workspace/api-zod` for request and response validation and `@workspace/db` for persistence.
 
 - Entry: `src/index.ts` — reads `PORT`, starts Express
-- App setup: `src/app.ts` — mounts CORS, JSON/urlencoded parsing, routes at `/api`
-- Routes: `src/routes/index.ts` mounts sub-routers; `src/routes/health.ts` exposes `GET /health` (full path: `/api/health`)
-- Depends on: `@workspace/db`, `@workspace/api-zod`
-- `pnpm --filter @workspace/api-server run dev` — run the dev server
-- `pnpm --filter @workspace/api-server run build` — production esbuild bundle (`dist/index.cjs`)
-- Build bundles an allowlist of deps (express, cors, pg, drizzle-orm, zod, etc.) and externalizes the rest
+- App setup: `src/app.ts` — mounts CORS, JSON/urlencoded parsing, session middleware, routes at `/api`
+- Routes: auth, checkins, admin, settings
+- Dependencies: bcrypt (password hashing), express-session (sessions)
 
 ### `lib/db` (`@workspace/db`)
 
-Database layer using Drizzle ORM with PostgreSQL. Exports a Drizzle client instance and schema models.
+Database layer using Drizzle ORM with PostgreSQL.
 
-- `src/index.ts` — creates a `Pool` + Drizzle instance, exports schema
-- `src/schema/index.ts` — barrel re-export of all models
-- `src/schema/<modelname>.ts` — table definitions with `drizzle-zod` insert schemas (no models definitions exist right now)
-- `drizzle.config.ts` — Drizzle Kit config (requires `DATABASE_URL`, automatically provided by Replit)
-- Exports: `.` (pool, db, schema), `./schema` (schema only)
+- `src/schema/users.ts` — users table with role enum
+- `src/schema/checkins.ts` — checkins table with location_type enum
+- `src/schema/settings.ts` — app settings (geofence config, daily rate)
+- Run migrations: `pnpm --filter @workspace/db run push`
 
-Production migrations are handled by Replit when publishing. In development, we just use `pnpm --filter @workspace/db run push`, and we fallback to `pnpm --filter @workspace/db run push-force`.
+### `artifacts/attendance-app` (`@workspace/attendance-app`)
+
+React + Vite frontend.
+
+- Pages: login, register, dashboard (employee), admin
+- Hooks: use-auth.ts (auth state), use-app-queries.ts (data fetching)
+- Uses Framer Motion for animations, react-hook-form + zod for forms, PapaParse for CSV export
 
 ### `lib/api-spec` (`@workspace/api-spec`)
 
-Owns the OpenAPI 3.1 spec (`openapi.yaml`) and the Orval config (`orval.config.ts`). Running codegen produces output into two sibling packages:
+OpenAPI 3.1 spec + Orval codegen. Run: `pnpm --filter @workspace/api-spec run codegen`
 
-1. `lib/api-client-react/src/generated/` — React Query hooks + fetch client
-2. `lib/api-zod/src/generated/` — Zod schemas
+## Test Accounts
 
-Run codegen: `pnpm --filter @workspace/api-spec run codegen`
+- Admin: admin@realestate.com / admin123
+- Employee: john@realestate.com / password123
 
-### `lib/api-zod` (`@workspace/api-zod`)
+## Session Configuration
 
-Generated Zod schemas from the OpenAPI spec (e.g. `HealthCheckResponse`). Used by `api-server` for response validation.
-
-### `lib/api-client-react` (`@workspace/api-client-react`)
-
-Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHealthCheck`, `healthCheck`).
-
-### `scripts` (`@workspace/scripts`)
-
-Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.
+Sessions use a secret from `SESSION_SECRET` env var (defaults to a dev key). For production, set `SESSION_SECRET` to a strong random string.

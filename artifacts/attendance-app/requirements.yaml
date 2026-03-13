@@ -1,0 +1,18 @@
+packages:
+  "papaparse": "For exporting check-in data to CSV"
+  "@types/papaparse": "Types for papaparse"
+  "date-fns": "For elegant date and time formatting"
+  "framer-motion": "For polished page transitions and micro-interactions"
+  "@hookform/resolvers": "Zod validation resolver for forms"
+  "react-hook-form": "Form state management"
+  "zod": "Schema validation for forms"
+
+images:
+  - path: "artifacts/attendance-app/public/images/auth-bg.png"
+    description: "A bright, clean, architectural abstract background with soft white and slate blue geometric shapes, representing modern real estate offices with lots of natural light."
+    aspect_ratio: "16:9"
+
+notes:
+  - Uses the @workspace/api-client-react package for data fetching
+  - Employee check-ins compute distance from office coordinates configured in settings
+  - Client handles GPS location via browser Geolocation API
